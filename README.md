@@ -53,6 +53,10 @@ On Windows, use `.venv\Scripts\python` instead of `.venv/bin/python`.
   - The court filters don't apply here: the NBA only publishes these numbers as totals, never per shot.
   - A check line compares tracking totals with the court.
 - **Combine tracking filters.** One league-wide call for any combination of defender, dribbles, shot clock and touch time. It compares the player (or team) with the league.
+- **Tooltips.** Hover a shot to see the NBA's official play text with the assister and running points, e.g. "Doncic 2' Running Layup (14 PTS) (Reaves 3 AST)", plus the score at that moment.
+- **Game flow (Game view only).** A strip under the page showing the score margin from the selected team's side. Each shot is marked at the time it was taken, in 3PT and 2PT lanes, and overtime gets its own section. Hovering a marker highlights the same shot on the court. The margin uses the official score after every made field goal by either team. Free throws have no row in the shot feed, so they show up at the next basket, and the line ends on the official final score.
+
+![Game flow, Doncic vs MIA on Nov 2](screenshots/doncic_game_flow.png)
 
 ## How it's built
 
@@ -71,7 +75,7 @@ On Windows, use `.venv\Scripts\python` instead of `.venv/bin/python`.
   - **Doncic:** 531 FGA in the shot file, live shot chart and tracking. 18 on Oct 21 and 366 in November also match.
   - **Lakers:** 1,954 on the court vs 1,952 in tracking.
 - Closest-defender buckets don't cover every shot (Doncic: 495 of 531), and the page says so.
-- **Video:** the NBA video endpoint still answers, but every clip URL comes back blank.
+- **Video:** none, for any game. Checked 2026-12-09 on all 21 Doncic games this season plus sample games from 2016-17 to 2025-26. The NBA returns the play list, but every play has an empty link and the same placeholder video ID. Requesting the video server directly returns one 15-second "VIDEO NOT AVAILABLE" clip for every play.
 - **hoopR:** it can read the same shot file. Its stats.nba.com calls timed out on macOS (libcurl/LibreSSL), while Python `requests` and `curl_cffi` get through. That's why this POC is Python.
 
 ## Next steps

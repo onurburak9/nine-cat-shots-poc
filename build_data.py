@@ -84,6 +84,9 @@ def build_season(start: int, label: str) -> dict:
         g = games.setdefault(r["game_id"], {"id": r["game_id"], "date": str(r["game_date"])[:10]})
         if " vs. " in r["matchup"]:
             g["home"], g["away"] = r["matchup"].split(" vs. ")
+            g["hs"] = r["pts"]  # final score, home
+        else:
+            g["as"] = r["pts"]  # final score, away
     missing = set(sh["game_id"].unique()) - set(games)
     print(f"  games in log: {len(games)} | shot games missing from log: {len(missing)}")
     sh = sh.filter(pl.col("game_id").is_in(list(games)))
@@ -122,6 +125,17 @@ def build_season(start: int, label: str) -> dict:
               "all": [sh.height, int(sh["m"].sum())],
               "fg3": [int((sh["shot_value"] == 3).sum()), int(sh.filter(pl.col("shot_value") == 3)["m"].sum())]}
 
+    # Game flow: the official score after every made field goal, both teams (NBA play-by-play values).
+    # Free throws have no row in the shot feed, so they show up in the score at the next basket.
+    mk = sh.filter((pl.col("m") == 1) & (pl.col("score_home") != "")).with_columns(
+        pl.when(pl.col("period") <= 4)
+        .then((pl.col("period") - 1) * 720 + 720 - pl.col("t").cast(pl.Int32))
+        .otherwise(2880 + (pl.col("period") - 5) * 300 + 300 - pl.col("t").cast(pl.Int32)).alias("e"),
+        pl.col("score_home").cast(pl.Int32).alias("h"), pl.col("score_away").cast(pl.Int32).alias("a"),
+    ).sort(["g", "e", "h", "a"])
+    flows = {g[0]: [v for row in part.select("e", "h", "a").iter_rows() for v in row]
+             for g, part in mk.group_by("g", maintain_order=True)}
+
     teams, players = [], {}
     for tri, part in sh.sort(["g", "period", "t"], descending=[False, False, True]).group_by("team_tricode"):
         tri = tri[0]
@@ -137,9 +151,12 @@ def build_season(start: int, label: str) -> dict:
         sub = part["sub_type"].to_list()
         subs = sorted(set(sub))
         cols["s"] = [subs.index(v) for v in sub]
+        cols["tx"] = part["description"].to_list()  # official NBA play text, e.g. "... (14 PTS) (Reaves 3 AST)"
+        my_games = {i for i, g in enumerate(game_list) if tri in (g.get("home"), g.get("away"))}
         doc = {"season": label, "team": tri, "team_id": team_id, "subtypes": subs,
                "players": [{"id": p, "name": names.get(p) or part.filter(pl.col("person_id") == p)["player_name"][0]}
-                           for p in pids], "n": part.height, "cols": cols}
+                           for p in pids], "n": part.height, "cols": cols,
+               "flows": {str(g): flows.get(g, []) for g in sorted(my_games)}}
         (OUT / f"shots_{label}_{tri}.json").write_text(json.dumps(doc, separators=(",", ":")))
         teams.append({"tri": tri, "id": team_id, "n": part.height})
         for p in pids:

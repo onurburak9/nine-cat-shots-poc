@@ -115,6 +115,27 @@ svg#court { width: 100%; height: auto; display: block; }
 .combo select { max-width: 190px; }
 .combo-out .big { font-family: var(--font-display); font-size: 24px; font-weight: 700; }
 .badge { display: inline-block; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 5px; margin-left: 6px; vertical-align: 2px; }
+.flow-card { margin-top: 14px; }
+.flow-card[hidden] { display: none; }
+svg#flow { width: 100%; height: auto; display: block; }
+#flow .grid { stroke: var(--line); }
+#flow .zero { stroke: var(--ink); stroke-opacity: .45; }
+#flow .qline { stroke: var(--ink); stroke-opacity: .22; stroke-dasharray: 3 4; }
+#flow .lab { font-family: var(--font-body); font-size: 11px; fill: var(--muted); }
+#flow .qlab { font-family: var(--font-display); font-weight: 600; font-size: 14px; fill: var(--muted); letter-spacing: .03em; }
+#flow .lane { font-family: var(--font-display); font-weight: 600; font-size: 13px; fill: var(--muted); }
+#flow .laneband { fill: color-mix(in srgb, var(--muted) 7%, transparent); }
+#flow .up { fill: color-mix(in srgb, var(--pos) 24%, transparent); }
+#flow .dn { fill: color-mix(in srgb, var(--neg) 24%, transparent); }
+#flow .line { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; }
+#flow .mk { fill: var(--pos); fill-opacity: .85; stroke: var(--surface); stroke-width: 1; }
+#flow .ms { stroke: var(--neg); stroke-width: 2.4; fill: none; }
+#flow .hit { fill: transparent; }
+#flow .tick { stroke: var(--ink); stroke-opacity: .18; }
+#court g.s.hl .mk, #flow g.s.hl .mk { fill-opacity: 1; stroke: var(--accent); stroke-width: 3; }
+#court g.s.hl .ms, #flow g.s.hl .ms { stroke: var(--accent); stroke-opacity: 1; stroke-width: 3.4; }
+#flow g.s:hover .mk { stroke: var(--ink); stroke-width: 2; }
+.tip .tx { display: block; margin: 3px 0; opacity: .85; font-style: italic; }
 .tip { position: fixed; z-index: 60; pointer-events: none; background: var(--ink); color: var(--surface); font-size: 12px; line-height: 1.4; padding: 6px 9px; border-radius: 4px; max-width: 260px; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
 .tip b { font-weight: 600; }
 .tip[hidden] { display: none; }
@@ -204,6 +225,14 @@ body.loading .shots { opacity: .5; }
         <div class="combo" id="k-combo"></div>
         <div id="k-combo-out"></div>
       </aside>
+    </div>
+
+    <div class="card flow-card" id="flow-card" hidden>
+      <h3>Game flow</h3>
+      <div class="sub" id="flow-sub"></div>
+      <svg id="flow" viewBox="0 0 1200 250" role="img" aria-label="Score margin through the game, with each shot marked at the time it was taken"></svg>
+      <div class="legend"><span><i></i>Made</span><span><i class="x"></i>Missed</span><span class="ct" id="flow-count"></span></div>
+      <p class="note" id="flow-note"></p>
     </div>
   </section>
 
@@ -387,23 +416,107 @@ function renderCourt() {
   tbl("#t-zone", IDX.zones, "z", { zone: 1 }, L.zone, S.zones, (k) => { if (k < 5) { toggle(S.zones, k); redraw(); } });
   tbl("#t-fam", IDX.families, "f", { fam: 1 }, L.family, S.fams, (k) => { toggle(S.fams, k); redraw(); });
   renderCheck();
+  renderFlow(dotSet);
 }
 
-/* ---------- tooltip ---------- */
+/* ---------- game time + score ---------- */
+// seconds since tip-off: 12-minute quarters, 5-minute overtimes
+const elapsed = (q, t) => (q <= 4 ? (q - 1) * 720 + 720 - t : 2880 + (q - 5) * 300 + 300 - t);
+const flowOf = (gi) => DOC.flows[String(gi)] || [];
+function scoreAt(gi, e) { // official score after the last made FG at or before e -> [home, away]
+  const f = flowOf(gi); let h = 0, a = 0;
+  for (let k = 0; k < f.length && f[k] <= e; k += 3) { h = f[k + 1]; a = f[k + 2]; }
+  return [h, a];
+}
+function sideScore(gm, h, a) { // "LAL 18 – 8 MIA" from the selected team's side
+  const home = gm.home === S.team;
+  return `${S.team} ${home ? h : a} – ${home ? a : h} ${home ? gm.away : gm.home}`;
+}
+
+/* ---------- tooltip (court + timeline) ---------- */
 const tip = $("#tip");
-$("#court").addEventListener("mousemove", (e) => {
+let hlI = null;
+function highlight(i) {
+  if (hlI === i) return;
+  document.querySelectorAll("g.s.hl").forEach((n) => n.classList.remove("hl"));
+  hlI = i;
+  if (i != null) document.querySelectorAll(`g.s[data-i="${i}"]`).forEach((n) => n.classList.add("hl"));
+}
+function onTip(e) {
   const g = e.target.closest("g.s");
-  if (!g) { tip.hidden = true; return; }
+  if (!g) { tip.hidden = true; highlight(null); return; }
   const i = +g.dataset.i, c = DOC.cols, gm = season().games[c.g[i]];
   const opp = gm.home === S.team ? `vs ${gm.away}` : `@ ${gm.home}`;
   const q = c.q[i] > 4 ? `OT${c.q[i] - 4}` : `Q${c.q[i]}`;
-  tip.innerHTML = `<b>${c.m[i] ? "Made" : "Missed"} ${c.v[i]}PT</b> · ${c.d[i]} ft<br>${esc(DOC.subtypes[c.s[i]])}<br>${q} ${clock(c.t[i])} · ${fmtDay(gm.date)} ${opp}${S.view === "team" ? `<br>${esc(DOC.players[c.p[i]].name)}` : ""}`;
+  const [h, a] = scoreAt(c.g[i], elapsed(c.q[i], c.t[i]));
+  tip.innerHTML = `<b>${c.m[i] ? "Made" : "Missed"} ${c.v[i]}PT</b> · ${c.d[i]} ft · ${q} ${clock(c.t[i])}` +
+    (S.view === "team" ? `<br>${esc(DOC.players[c.p[i]].name)}` : "") +
+    `<span class="tx">${esc(c.tx[i] || DOC.subtypes[c.s[i]])}</span>` +
+    `${c.m[i] ? "Score after" : "Score"}: ${sideScore(gm, h, a)}<br>${fmtDay(gm.date)} ${opp}`;
   tip.hidden = false;
+  highlight(i);
   const r = tip.getBoundingClientRect();
   tip.style.left = Math.min(e.clientX + 14, innerWidth - r.width - 8) + "px";
   tip.style.top = Math.min(e.clientY + 14, innerHeight - r.height - 8) + "px";
-});
-$("#court").addEventListener("mouseleave", () => { tip.hidden = true; });
+}
+for (const id of ["#court", "#flow"]) {
+  $(id).addEventListener("mousemove", onTip);
+  $(id).addEventListener("mouseleave", () => { tip.hidden = true; highlight(null); });
+}
+
+/* ---------- game flow timeline (game view only) ---------- */
+function renderFlow(dotSet) {
+  const card = $("#flow-card");
+  if (S.scope !== "game" || S.gi == null) { card.hidden = true; return; }
+  card.hidden = false;
+  const c = DOC.cols, gm = season().games[S.gi], f = flowOf(S.gi);
+  const home = gm.home === S.team, opp = home ? gm.away : gm.home;
+  // game length: regulation plus any overtime seen in the flow or the shots
+  let maxE = f.length ? f[f.length - 3] : 0;
+  for (const i of dotSet) maxE = Math.max(maxE, elapsed(c.q[i], c.t[i]));
+  const ots = maxE > 2880 ? Math.ceil((maxE - 2880) / 300) : 0, total = 2880 + ots * 300;
+  // margin series from the selected team's side, plus the official final
+  const pts = [[0, 0]];
+  for (let k = 0; k < f.length; k += 3) pts.push([f[k], home ? f[k + 1] - f[k + 2] : f[k + 2] - f[k + 1]]);
+  const hasFinal = gm.hs != null && gm.as != null;
+  const finalM = hasFinal ? (home ? gm.hs - gm.as : gm.as - gm.hs) : pts[pts.length - 1][1];
+  pts.push([total, finalM]);
+  const W = 1200, L = 64, R = 16, top = 26, bot = 160, mid = (top + bot) / 2, y3 = 190, y2 = 222;
+  const M = Math.max(10, Math.ceil(Math.max(...pts.map((p) => Math.abs(p[1]))) / 10) * 10); // halves stay whole numbers
+  const X = (e) => L + (e / total) * (W - L - R), Y = (m) => mid - (m / M) * (bot - top) / 2;
+  let d = `M${X(0)} ${Y(0)}`;
+  for (let k = 1; k < pts.length; k++) d += `H${X(pts[k][0]).toFixed(1)}V${Y(pts[k][1]).toFixed(1)}`;
+  const area = d + `H${X(total)}V${Y(0)}Z`;
+  let s = `<defs><clipPath id="cUp"><rect x="0" y="0" width="${W}" height="${mid}"/></clipPath><clipPath id="cDn"><rect x="0" y="${mid}" width="${W}" height="${250 - mid}"/></clipPath></defs>`;
+  for (const m of [M, M / 2, -M / 2, -M]) s += `<line class="grid" x1="${L}" x2="${W - R}" y1="${Y(m)}" y2="${Y(m)}"/><text class="lab" x="${L - 8}" y="${Y(m) + 4}" text-anchor="end">${m > 0 ? "+" : "−"}${Math.abs(m)}</text>`;
+  s += `<text class="lab" x="${L + 6}" y="${top + 12}">${S.team} ahead</text><text class="lab" x="${L + 6}" y="${bot - 6}">${opp} ahead</text>`;
+  s += `<path class="up" clip-path="url(#cUp)" d="${area}"/><path class="dn" clip-path="url(#cDn)" d="${area}"/>`;
+  s += `<line class="zero" x1="${L}" x2="${W - R}" y1="${Y(0)}" y2="${Y(0)}"/><path class="line" d="${d}"/>`;
+  // quarter dividers + labels
+  const bounds = [0, 720, 1440, 2160, 2880]; for (let k = 1; k <= ots; k++) bounds.push(2880 + k * 300);
+  bounds.forEach((b, k) => {
+    if (k > 0 && k < bounds.length) s += `<line class="qline" x1="${X(b)}" x2="${X(b)}" y1="${top - 6}" y2="${y2 + 14}"/>`;
+    if (k < bounds.length - 1 || b < total) {
+      const nb = k + 1 < bounds.length ? bounds[k + 1] : total;
+      if (nb > b) s += `<text class="qlab" x="${(X(b) + X(nb)) / 2}" y="${top - 10}" text-anchor="middle">${k < 4 ? "Q" + (k + 1) : "OT" + (k - 3)}</text>`;
+    }
+  });
+  // shot lanes
+  s += `<rect class="laneband" x="${L}" y="${y3 - 13}" width="${W - L - R}" height="26" rx="3"/><rect class="laneband" x="${L}" y="${y2 - 13}" width="${W - L - R}" height="26" rx="3"/>`;
+  s += `<text class="lane" x="${L - 8}" y="${y3 + 5}" text-anchor="end">3PT</text><text class="lane" x="${L - 8}" y="${y2 + 5}" text-anchor="end">2PT</text>`;
+  const ticks = dotSet.length <= 40; // connector lines to the score line get noisy for whole-team views
+  for (const i of dotSet.slice().sort((p, q) => c.m[p] - c.m[q])) {
+    const e = elapsed(c.q[i], c.t[i]), x = X(e).toFixed(1), y = c.v[i] === 3 ? y3 : y2;
+    const [sh, sa] = scoreAt(S.gi, e), m = home ? sh - sa : sa - sh;
+    s += `<g class="s" data-i="${i}">${ticks ? `<line class="tick" x1="${x}" x2="${x}" y1="${Y(m).toFixed(1)}" y2="${y}"/>` : ""}<circle class="hit" cx="${x}" cy="${y}" r="9"/>` +
+      (c.m[i] ? `<circle class="mk" cx="${x}" cy="${y}" r="6"/>` : `<path class="ms" d="M${x - 4.5} ${y - 4.5}l9 9m0 -9l-9 9"/>`) + `</g>`;
+  }
+  $("#flow").innerHTML = s;
+  const fin = hasFinal ? `Final: ${sideScore(gm, gm.hs, gm.as)}` : `Last basket: ${sideScore(gm, ...scoreAt(S.gi, total))}`;
+  $("#flow-sub").textContent = `${fmtDay(gm.date)}, ${gm.away} @ ${gm.home} · ${fin}`;
+  $("#flow-count").textContent = `${dotSet.length} ${S.view === "player" ? who() + " " : ""}shot${dotSet.length === 1 ? "" : "s"} on the timeline`;
+  $("#flow-note").textContent = `Score margin from ${S.team}'s side, using the official score after each made field goal by either team. Free throws have no row in the shot feed, so they show up at the next basket. Markers follow the court filters; hover one to find it on the court.`;
+}
 
 /* ---------- tracking panel ---------- */
 function trackParams() {
