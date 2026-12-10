@@ -1,0 +1,5 @@
+sportsdataverse[all]==0.1.4
+polars==1.44.2
+pandas==3.1.2
+pyarrow==26.0.1
+curl_cffi==0.17.1
