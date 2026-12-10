@@ -66,6 +66,7 @@ On Windows, use `.venv\Scripts\python` instead of `.venv/bin/python`.
 | `nba_live.py` | Live tracking calls (`playerdashptshots`, `teamdashptshots`, `leaguedash{player,team}ptshot`). Makes one call at a time, gives up after 30 s and caches to `cache/`. Finished date ranges are cached forever; still-growing ones (the current season or month) refresh after 3 h. Errors are never cached. |
 | `server.py` | Uses the standard library only. Serves `web/` plus `/api/tracking` and `/api/combo`. |
 | `web/index.html` | The tab. Vanilla JS and an SVG court in NBA coordinates (tenths of a foot, hoop at 0,0). |
+| `AGENTS.md` | Handoff for coding agents: data contract, gotchas, verification values and porting notes. `CLAUDE.md` imports it. |
 
 ## Data notes
 
