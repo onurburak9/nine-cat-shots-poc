@@ -94,7 +94,7 @@ There is no test suite. These values come from closed date ranges, so they never
   - Check: `curl 'http://127.0.0.1:8765/api/tracking?kind=player&id=1629029&season=2026-27&from=10/21/2026&to=10/21/2026'`
 - **Doncic, November 2026:** 366 FGA on the court and in tracking.
 - **LAL vs MIA, Nov 2 2026, Game view:** the game-flow line ends at the official final, LAL 138–117.
-- **Player view:** the check line under the tracking panel reads "✓ Totals match".
+- **Player view, Oct 21 game or November:** the check line under the tracking panel reads "✓ Totals match". On season view it can disagree for a few hours, because the shot file refreshes daily and the tracking cache refreshes every 3 hours.
 
 Season totals grow every day, so compare court and tracking against each other rather than against a fixed number. Team totals can differ by about 2 FGA (LAL 2026-27: 1,954 court vs 1,952 tracking).
 
@@ -105,5 +105,10 @@ Season totals grow every day, so compare court and tracking against each other r
 - **The data is large:** about 23 MB for two seasons. A full team-season file is about 670 KB; the 2026-27 files are about 190 KB so far. The page loads one team at a time.
 - **Player IDs differ.** The site keys players by ESPN `athlete_id`; this POC uses NBA `person_id`. A crosswalk is needed before linking the two.
 - **The live panels need one of these:**
-  - a proxy that sets the nba.com Referer. A Cloudflare Worker is untested, and stats.nba.com often blocks cloud IPs.
+  - a proxy that sets the nba.com Referer, for example a Cloudflare Worker (untested);
   - tracking splits precomputed into JSON by the build. This fits the static site best.
+- **Check stats.nba.com access from wherever the code will run.**
+  - Every stats.nba.com call here was verified only from Python on one home Mac. That covers the build's `leaguegamelog` and name lookups, the live panels, and any precompute.
+  - stats.nba.com is widely reported to block cloud and CI IPs.
+  - From R, these calls go through hoopR, which timed out on macOS (see above).
+  - Run one call from the target machine before choosing a design.
