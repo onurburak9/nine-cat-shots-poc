@@ -36,6 +36,7 @@ On Windows, use `.venv\Scripts\python` instead of `.venv/bin/python`.
 | `.../#shots?pid=1629029&team=LAL` | Deep link to a player (NBA player id + team). |
 | `.../#shots?view=team&team=LAL&combo=1` | Team view, and runs the combined tracking query. |
 | `.../#shots?season=1` | Previous season (2025-26). |
+| `.../#shots?mode=hex` | Opens the court in Hot zones mode. Add `&cmp=zone` to compare by zone. |
 
 ### Troubleshooting
 
@@ -53,6 +54,11 @@ On Windows, use `.venv\Scripts\python` instead of `.venv/bin/python`.
   - The court filters don't apply here: the NBA only publishes these numbers as totals, never per shot.
   - A check line compares tracking totals with the court.
 - **Combine tracking filters.** One league-wide call for any combination of defender, dribbles, shot clock and touch time. It compares the player (or team) with the league.
+- **Hot zones.** Court → Hot zones swaps the dots for hexagons about 4 ft wide.
+  - A bigger hex means more attempts from there.
+  - The colour is FG% against the whole league's FG% from the same hex, or, with "Same zone", against the league in that NBA zone. Green is hotter, red colder, full colour at ±12 points.
+  - Hexes with fewer than 5 attempts stay grey: they're drawn but not judged. Hover a hex for its numbers.
+  - Counts come straight from the shot feed, with no smoothing. The league grid is built by `build_data.py` into `index.json`.
 - **Tooltips.** Hover a shot to see the NBA's official play text with the assister and running points, e.g. "Doncic 2' Running Layup (14 PTS) (Reaves 3 AST)", plus the score at that moment.
 - **Game flow (Game view only).** A strip under the page showing the score margin from the selected team's side. Each shot is marked at the time it was taken, in 3PT and 2PT lanes, and overtime gets its own section. Hovering a marker highlights the same shot on the court. The margin uses the official score after every made field goal by either team. Free throws have no row in the shot feed, so they show up at the next basket, and the line ends on the official final score.
 
@@ -81,7 +87,7 @@ On Windows, use `.venv\Scripts\python` instead of `.venv/bin/python`.
 
 ## Next steps
 
-1. Hot-zone (hexbin) map vs league average.
+1. ~~Hot-zone (hexbin) map vs league average.~~ Done: Court → Hot zones.
 2. Precompute tracking splits into JSON so the tab works on the static site without a server.
 3. Crosswalk NBA player IDs to the ESPN `athlete_id` the site uses.
 4. Playoffs, and players traded mid-season shown across teams.

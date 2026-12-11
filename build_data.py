@@ -30,6 +30,27 @@ RANGES = ["Less Than 8 ft.", "8-16 ft.", "16-24 ft.", "24+ ft.", "Back Court Sho
 FAMILIES = ["Dunk", "Tip / Putback", "Layup", "Hook", "Floater", "Step Back", "Pull-up", "Fadeaway / Turnaround",
             "Jump Shot"]
 
+# Hot-zone grid: pointy-top hexagons in court units (tenths of a foot). 25 = 2.5 ft from centre to corner,
+# so a hex is about 4.3 ft wide: big enough that most of one player's attempts land in hexes with 5+ shots
+# two months into a season. web/index.html has the same hexOf(); keep the two in step.
+HEX_R = 25
+SQ3 = math.sqrt(3)
+
+
+def hex_of(x: float, y: float, r: float = HEX_R) -> tuple[int, int]:
+    """Axial (q, r) of the hexagon holding court point (x, y), by cube rounding."""
+    fq = (SQ3 / 3 * x - y / 3) / r
+    fr = (2 / 3 * y) / r
+    fs = -fq - fr
+    q, rr, s_ = round(fq), round(fr), round(fs)
+    dq, dr, ds = abs(q - fq), abs(rr - fr), abs(s_ - fs)
+    if dq > dr and dq > ds:
+        q = -rr - s_
+    elif dr > ds:
+        rr = -q - s_
+    return int(q), int(rr)
+
+
 DEMO_PLAYERS = {"1629029": "LAL", "1641705": "SAS", "203999": "DEN", "1628983": "OKC"}  # Doncic, Wemby, Jokic, SGA
 
 
@@ -121,9 +142,18 @@ def build_season(start: int, label: str) -> dict:
             out[r[col]] = [r["fga"], r["fgm"]]
         return out
 
+    # League FGA/FGM per hexagon, front court only. Plain counts from the shot feed, no smoothing.
+    cells: dict[tuple[int, int], list[int]] = {}
+    for x, y, m in sh.filter(pl.col("y_legacy") <= 422).select("x_legacy", "y_legacy", "m").iter_rows():
+        c = cells.setdefault(hex_of(x, y), [0, 0])
+        c[0] += 1
+        c[1] += m
+    hexes = {"r": HEX_R, "cells": [[q, r, n, k] for (q, r), (n, k) in sorted(cells.items())]}
+
     league = {"zone": agg("z", len(ZONES)), "range": agg("r", len(RANGES)), "family": agg("f", len(FAMILIES)),
               "all": [sh.height, int(sh["m"].sum())],
-              "fg3": [int((sh["shot_value"] == 3).sum()), int(sh.filter(pl.col("shot_value") == 3)["m"].sum())]}
+              "fg3": [int((sh["shot_value"] == 3).sum()), int(sh.filter(pl.col("shot_value") == 3)["m"].sum())],
+              "hex": hexes}
 
     # Game flow: the official score after every made field goal, both teams (NBA play-by-play values).
     # Free throws have no row in the shot feed, so they show up in the score at the next basket.
