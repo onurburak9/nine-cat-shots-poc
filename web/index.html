@@ -564,10 +564,15 @@ function onTip(e) {
   tip.style.left = Math.min(e.clientX + 14, innerWidth - r.width - 8) + "px";
   tip.style.top = Math.min(e.clientY + 14, innerHeight - r.height - 8) + "px";
 }
+// Mouse and pen follow the pointer; on a phone a tap shows the tip, and a tap anywhere else or a scroll hides it.
+const hideTip = () => { tip.hidden = true; highlight(null); };
 for (const id of ["#court", "#flow"]) {
-  $(id).addEventListener("mousemove", onTip);
-  $(id).addEventListener("mouseleave", () => { tip.hidden = true; highlight(null); });
+  $(id).addEventListener("pointermove", (e) => { if (e.pointerType !== "touch") onTip(e); });
+  $(id).addEventListener("pointerdown", (e) => { if (e.pointerType === "touch") onTip(e); });
+  $(id).addEventListener("mouseleave", hideTip);
 }
+document.addEventListener("pointerdown", (e) => { if (!e.target.closest("#court, #flow")) hideTip(); });
+addEventListener("scroll", () => { if (!tip.hidden) hideTip(); }, { passive: true });
 
 /* ---------- game flow timeline (game view only) ---------- */
 function renderFlow(dotSet) {
