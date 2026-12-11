@@ -43,6 +43,7 @@ LIVE    web/index.html → server.py /api/tracking, /api/combo → nba_live.py �
   - `e` is elapsed game seconds (OT periods are 300 s);
   - `h` and `a` are the official home and away scores after each made FG by either team.
 - `index.json` → `seasons[]` holds `{label, start, games[{id, date, home, away, hs, as}], teams, players, league, through, months}`. `hs`/`as` are final scores.
+- `index.json` → `seasons[k].league.hex` is `{r, cells: [[q, r, fga, fgm], …]}`: league attempts per hexagon of the hot-zone grid, front court only (y ≤ 422). `r` is the hex radius in court units (25 = 2.5 ft). Cells use pointy-top axial coordinates; `hex_of()` in `build_data.py` and `hexOf()` in `web/index.html` must stay identical (checked equal on every 2025-26 and 2026-27 shot).
 - To add a per-shot field, add the column to `cols` in `build_data.py`, then read `c.<key>[i]` in `web/index.html`.
 
 **`/api/tracking` response:** `{ok, cached, fetched_at, tables: {Overall, GeneralShooting, ShotClockShooting, DribbleShooting, ClosestDefenderShooting, ClosestDefender10ftPlusShooting, TouchTimeShooting}}`. Each table is `[{label, fga, fgm, fg_pct, efg_pct, fg3_m, fg3_a, …}]`. Failures return 502 `{ok: false, error}`.
@@ -52,7 +53,8 @@ LIVE    web/index.html → server.py /api/tracking, /api/combo → nba_live.py �
 Everything is in one file: vanilla JS and an SVG court.
 - All UI state lives in `S`.
 - `pass(i, skip)` is the single filter predicate, shared by the court and the tables.
-- `renderCourt` draws the dots, then calls `renderFlow` (Game view only).
+- `renderCourt` draws the dots, or calls `renderHexes` in Hot zones mode (`S.mode`), then calls `renderFlow` (Game view only).
+- Hot zones ignore the made/missed filter, since FG% is what the colour shows. The other court filters apply to the player's side only; the league side is every shot from that hex.
 - `onTip` and `highlight` handle the shared tooltip and the court ↔ timeline highlight.
 - `loadTracking` and `runCombo` are the only calls to the server.
 - Hash deep-link parsing is at the bottom of the file.

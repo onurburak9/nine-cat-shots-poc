@@ -98,6 +98,12 @@ svg#court { width: 100%; height: auto; display: block; }
 #court .hit { fill: transparent; stroke: none; }
 #court g.s:hover .mk { fill-opacity: 1; stroke: var(--ink); stroke-width: 2; }
 #court g.s:hover .ms { stroke: var(--ink); stroke-opacity: 1; }
+#court .hx path { stroke: var(--surface); stroke-width: 1.2; }
+#court .hx:hover path { stroke: var(--ink); stroke-width: 2.2; }
+#court .hx .hit { fill: transparent; stroke: none; }
+.legend .ramp { display: inline-flex; vertical-align: -2px; margin: 0 6px; border-radius: 2px; overflow: hidden; }
+.legend .ramp b { display: block; width: 14px; height: 10px; }
+.legend .hx-gray { display: inline-block; width: 10px; height: 10px; background: color-mix(in srgb, var(--muted) 30%, var(--surface)); vertical-align: -1px; margin-right: 5px; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; font-size: 12px; color: var(--muted); margin: 6px 0 12px; }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--pos); vertical-align: -1px; margin-right: 5px; }
 .legend i.x { background: none; border-radius: 0; position: relative; }
@@ -161,7 +167,7 @@ body.loading .shots { opacity: .5; }
 
   <section class="view on" id="shots">
     <h2>Shot charts</h2>
-    <p class="lede">Every field-goal attempt from the NBA shot feed, drawn where it was taken. The filters in the second row change the court and the tables under it. The tracking panel on the right comes live from NBA player tracking. It follows the player and the season, month or game, but the court filters don't apply to it, because the NBA only publishes defender, dribble and shot-clock numbers as totals, not shot by shot.</p>
+    <p class="lede">Every field-goal attempt from the NBA shot feed, drawn where it was taken. Switch the court to Hot zones to see where the attempts cluster and how they go in against the league from the same spot. The filters in the second row change the court and the tables under it. The tracking panel on the right comes live from NBA player tracking. It follows the player and the season, month or game, but the court filters don't apply to it, because the NBA only publishes defender, dribble and shot-clock numbers as totals, not shot by shot.</p>
 
     <div class="rail" id="rail-who">
       <div class="field"><label for="f-season">Season</label><select id="f-season"></select></div>
@@ -173,10 +179,12 @@ body.loading .shots { opacity: .5; }
       <div class="field" id="w-game" hidden><label for="f-game">Game</label><select id="f-game"></select></div>
     </div>
     <div class="rail" id="rail-court">
+      <div class="field"><span class="lab">Court</span><div class="seg sm" id="f-mode"></div></div>
+      <div class="field" id="w-cmp" hidden><span class="lab">Compare with league in</span><div class="seg sm" id="f-cmp"></div></div>
       <div class="field"><span class="lab">Shot range</span><div class="seg sm" id="f-range"></div></div>
       <div class="field"><span class="lab">Zone</span><div class="seg sm" id="f-zone"></div></div>
       <div class="field"><span class="lab">Quarter</span><div class="seg sm" id="f-q"></div></div>
-      <div class="field"><span class="lab">Dots</span><div class="seg sm" id="f-result"></div></div>
+      <div class="field" id="w-result"><span class="lab">Dots</span><div class="seg sm" id="f-result"></div></div>
       <div class="field"><span class="lab">Shot type</span><div class="seg sm" id="f-fam"></div></div>
       <div class="field"><span class="lab">&nbsp;</span><button type="button" class="linkbtn" id="f-clear">Clear court filters</button></div>
     </div>
@@ -203,7 +211,7 @@ body.loading .shots { opacity: .5; }
           </g>
           <g id="dots"></g>
         </svg>
-        <div class="legend"><span><i></i>Made</span><span><i class="x"></i>Missed</span><span class="ct" id="c-count"></span></div>
+        <div class="legend"><span id="c-legend"><span><i></i>Made</span> <span><i class="x"></i>Missed</span></span><span class="ct" id="c-count"></span></div>
         <div class="tables2">
           <div>
             <h4>By zone <small>click a row to filter the court</small></h4>
@@ -263,7 +271,7 @@ const Q_LABELS = [[1, "Q1"], [2, "Q2"], [3, "Q3"], [4, "Q4"], [5, "OT"]];
 let IDX = null, DOC = null, TRK = null;
 const docs = new Map();
 const S = { si: 0, view: "player", team: "LAL", pid: 1629029, scope: "season", ym: null, gi: null,
-  range: -1, zones: new Set(), fams: new Set(), qs: new Set(), result: "all",
+  range: -1, zones: new Set(), fams: new Set(), qs: new Set(), result: "all", mode: "dots", cmp: "hex",
   combo: { def: "6+ Feet - Wide Open", dribble: "0 Dribbles", clock: "", touch: "" } };
 
 const season = () => IDX.seasons[S.si];
@@ -291,6 +299,10 @@ function seg(el, items, isOn, onPick) {
 function toggle(set, v) { set.has(v) ? set.delete(v) : set.add(v); }
 
 function drawCourtControls() {
+  seg($("#f-mode"), [["dots", "Dots"], ["hex", "Hot zones"]], (v) => v === S.mode, (v) => { S.mode = v; redraw(); });
+  seg($("#f-cmp"), [["hex", "Same hex"], ["zone", "Same zone"]], (v) => v === S.cmp, (v) => { S.cmp = v; redraw(); });
+  $("#w-cmp").hidden = S.mode !== "hex";
+  $("#w-result").hidden = S.mode === "hex"; // made/missed is what the colour shows, so it is not a filter here
   seg($("#f-range"), [[-1, "All"], ...RANGE_SHORT.map((l, i) => [i, l])], (v) => +v === S.range, (v) => { S.range = +v; redraw(); });
   seg($("#f-zone"), ZONE_SHORT.map((l, i) => [i, l]), (v) => S.zones.has(+v), (v) => { toggle(S.zones, +v); redraw(); });
   seg($("#f-q"), Q_LABELS, (v) => S.qs.has(+v), (v) => { toggle(S.qs, +v); redraw(); });
@@ -356,6 +368,83 @@ function shade(diff) {
   return `background:color-mix(in srgb, var(${diff >= 0 ? "--pos" : "--neg"}) ${a.toFixed(0)}%, transparent)`;
 }
 
+/* ---------- hot zones (hexbin) ---------- */
+// Same pointy-top grid and cube rounding as hex_of() in build_data.py: radius in court units (tenths of a foot).
+const SQ3 = Math.sqrt(3), HEX_MIN = 5; // fewer attempts than this in a hex: shown, but not coloured
+function hexOf(x, y, R) {
+  const fq = (SQ3 / 3 * x - y / 3) / R, fr = (2 / 3 * y) / R, fs = -fq - fr;
+  // Math.round sends .5 up; Python's round() sends it to even. Exact .5 never happens for these inputs
+  // (fq, fr are irrational multiples or thirds), so the two agree; checked on every shot in both seasons.
+  let q = Math.round(fq), r = Math.round(fr); const s = Math.round(fs);
+  const dq = Math.abs(q - fq), dr = Math.abs(r - fr), ds = Math.abs(s - fs);
+  if (dq > dr && dq > ds) q = -r - s; else if (dr > ds) r = -q - s;
+  return [q, r];
+}
+const hexCenter = (q, r, R) => [R * SQ3 * (q + r / 2), R * 1.5 * r];
+function hexPath(cx, cy, R) {
+  let d = "";
+  for (let k = 0; k < 6; k++) { const a = Math.PI / 180 * (60 * k - 30); d += `${k ? "L" : "M"}${(cx + R * Math.cos(a)).toFixed(1)} ${(cy + R * Math.sin(a)).toFixed(1)}`; }
+  return d + "Z";
+}
+function leagueHex(sz) { // "q,r" -> [fga, fgm], built once per season
+  if (!sz._hex) { sz._hex = new Map(); for (const [q, r, n, k] of sz.league.hex.cells) sz._hex.set(`${q},${r}`, [n, k]); }
+  return sz._hex;
+}
+function hexColor(diff) {
+  if (diff == null) return "color-mix(in srgb, var(--muted) 30%, var(--surface))";
+  const a = 22 + Math.min(Math.abs(diff) / 0.12, 1) * 78; // ±12 FG% points or more = full colour, like the tables
+  return `color-mix(in srgb, var(${diff >= 0 ? "--pos" : "--neg"}) ${a.toFixed(0)}%, var(--surface))`;
+}
+let HEX = new Map(); // hexes on the court now, for the tooltip
+function renderHexes(statSet) {
+  const c = DOC.cols, sz = season(), R = sz.league.hex.r, LH = leagueHex(sz), L = sz.league;
+  const cells = new Map();
+  let off = 0;
+  for (const i of statSet) {
+    if (c.y[i] > 422) { off++; continue; }
+    const [q, r] = hexOf(c.x[i], c.y[i], R), key = `${q},${r}`;
+    let h = cells.get(key);
+    if (!h) cells.set(key, (h = { q, r, n: 0, k: 0, pts: 0, z: new Array(L.zone.length).fill(0) }));
+    h.n++; h.z[c.z[i]]++; if (c.m[i]) { h.k++; h.pts += c.v[i]; }
+  }
+  // player FG% by zone (same set), for "compare in the same zone"
+  const zAgg = L.zone.map(() => [0, 0]);
+  for (const i of statSet) { zAgg[c.z[i]][0]++; zAgg[c.z[i]][1] += c.m[i]; }
+  const list = [...cells.values()];
+  const ns = list.map((h) => h.n).sort((a, b) => a - b);
+  const ref = Math.max(4, ns.length ? ns[Math.floor(0.9 * (ns.length - 1))] : 1); // 90th percentile: the rim hex can't shrink the rest
+  for (const h of list) {
+    [h.cx, h.cy] = hexCenter(h.q, h.r, R);
+    h.zone = h.z.indexOf(Math.max(...h.z));
+    h.lg = LH.get(`${h.q},${h.r}`) || [0, 0];
+    h.fg = h.k / h.n;
+    h.lgFg = h.lg[0] >= 30 ? h.lg[1] / h.lg[0] : null;
+    const lz = L.zone[h.zone], pz = zAgg[h.zone];
+    h.zFg = pz[0] ? pz[1] / pz[0] : null; h.zN = pz[0];
+    h.lzFg = lz[0] >= 50 ? lz[1] / lz[0] : null;
+    h.diff = S.cmp === "zone"
+      ? (h.zN >= HEX_MIN && h.lzFg != null ? h.zFg - h.lzFg : null)
+      : (h.n >= HEX_MIN && h.lgFg != null ? h.fg - h.lgFg : null);
+    h.scale = 0.32 + 0.68 * Math.min(1, Math.sqrt(h.n / ref));
+  }
+  HEX = new Map(list.map((h) => [`${h.q},${h.r}`, h]));
+  $("#dots").innerHTML = list.sort((a, b) => a.n - b.n).map((h) =>
+    `<g class="hx" data-h="${h.q},${h.r}"><path class="hit" d="${hexPath(h.cx, h.cy, R)}"/><path d="${hexPath(h.cx, h.cy, R * 0.96 * h.scale)}" style="fill:${hexColor(h.diff)}"/></g>`).join("");
+  const ramp = [-0.12, -0.06, 0, 0.06, 0.12].map((d) => `<b style="background:${hexColor(d)}"></b>`).join("");
+  const across = S.qs.size || S.fams.size ? " League numbers count every shot from there, whatever the quarter or type filter." : "";
+  $("#c-legend").innerHTML = `<span>Bigger hex = more attempts.</span> <span>Colour: FG% vs league in the ${S.cmp === "zone" ? "same zone" : "same hex"}` +
+    ` <span class="ramp" aria-hidden="true">${ramp}</span>colder → hotter.</span> <span><span class="hx-gray"></span>Under ${HEX_MIN} attempts${S.cmp === "zone" ? " in the zone" : ""}.${across}</span>`;
+  return { hexes: list.length, off };
+}
+function hexTip(h) {
+  const sz = season(), Z = IDX.zones[h.zone];
+  const dd = (a, b) => (a == null || b == null ? "" : ` <b class="${a >= b ? "up" : "down"}">(${a >= b ? "+" : ""}${pct(a - b)})</b>`);
+  return `<b>${h.k}-${h.n} · ${pct(h.fg)}%</b> in this hex · about ${(Math.hypot(h.cx, h.cy) / 10).toFixed(0)} ft from the rim` +
+    `<br>League here: ${h.lgFg == null ? "too few shots" : pct(h.lgFg) + "%"}${h.n >= HEX_MIN ? dd(h.fg, h.lgFg) : ` <i>(${HEX_MIN}+ attempts to compare)</i>`}` +
+    `<br>${esc(Z)}: ${who() ? esc(who()) + " " : ""}${pct(h.zFg)}% on ${h.zN} vs league ${pct(h.lzFg)}%${h.zN >= HEX_MIN ? dd(h.zFg, h.lzFg) : ""}` +
+    `<br>${(h.pts / h.n).toFixed(2)} pts per shot here · ${sz.label}`;
+}
+
 /* ---------- court + tables ---------- */
 function scopeLabel() {
   const sz = season();
@@ -380,6 +469,13 @@ function renderCourt() {
     <div><b>${a.f3m}-${a.f3a}</b><span>3PM-3PA</span><small>${pct(a.f3)}%</small></div>
     <div><b>${a.pps == null ? "–" : a.pps.toFixed(2)}</b><span>Pts / shot</span><small>lg ${((L.all[1] * 2 + L.fg3[1]) / L.all[0]).toFixed(2)}</small></div>`;
 
+  if (S.mode === "hex") {
+    const hx = renderHexes(statSet);
+    const filtered = statSet.length !== inScope.length;
+    $("#c-count").textContent = `${statSet.length} attempts in ${hx.hexes} hexes${filtered ? ` of ${inScope.length}` : ""}${hx.off ? ` · ${hx.off} backcourt not drawn` : ""}`;
+  } else {
+  $("#c-legend").innerHTML = `<span><i></i>Made</span> <span><i class="x"></i>Missed</span>`;
+  HEX = new Map();
   // dots: misses first so makes sit on top
   const order = dotSet.slice().sort((x, y) => c.m[x] - c.m[y]);
   let html = "", off = 0;
@@ -393,6 +489,7 @@ function renderCourt() {
   $("#dots").innerHTML = html;
   const filtered = statSet.length !== inScope.length || dotSet.length !== statSet.length;
   $("#c-count").textContent = `${dotSet.length} shown${filtered ? ` of ${inScope.length} attempts` : ""}${off ? ` · ${off} backcourt not drawn` : ""}`;
+  }
 
   // zone table (ignores zone filter) and shot-type table (ignores type filter)
   const tbl = (sel, labels, key, skip, lgArr, set, onClick) => {
@@ -443,6 +540,14 @@ function highlight(i) {
   if (i != null) document.querySelectorAll(`g.s[data-i="${i}"]`).forEach((n) => n.classList.add("hl"));
 }
 function onTip(e) {
+  const hx = e.target.closest("g.hx");
+  if (hx && HEX.has(hx.dataset.h)) {
+    tip.innerHTML = hexTip(HEX.get(hx.dataset.h)); tip.hidden = false; highlight(null);
+    const r = tip.getBoundingClientRect();
+    tip.style.left = Math.min(e.clientX + 14, innerWidth - r.width - 8) + "px";
+    tip.style.top = Math.min(e.clientY + 14, innerHeight - r.height - 8) + "px";
+    return;
+  }
   const g = e.target.closest("g.s");
   if (!g) { tip.hidden = true; highlight(null); return; }
   const i = +g.dataset.i, c = DOC.cols, gm = season().games[c.g[i]];
@@ -650,6 +755,8 @@ $("#f-clear").onclick = () => { S.range = -1; S.zones.clear(); S.fams.clear(); S
   if (h.get("view")) S.view = h.get("view");
   if (h.get("scope")) S.scope = h.get("scope");
   if (h.get("gi")) S.gi = +h.get("gi");
+  if (h.get("mode") === "hex") S.mode = "hex";
+  if (h.get("cmp") === "zone") S.cmp = "zone";
   $("#stamp").innerHTML = `Shots through ${IDX.seasons[0].through}<br>Built ${IDX.built} · regular season`;
   drawCombo();
   await whoChanged();
